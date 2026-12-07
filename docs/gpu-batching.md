@@ -1,5 +1,9 @@
 # GPU request batching
 
+Use `./bin/lab dispatch status` on the edge host to read the running policy instance, configuration revision, pending request IDs and buffer lengths, and active or last batch. `./bin/lab dispatch set 2 --wait-ms 40 --order fifo` changes dispatch online. A running batch finishes with its recorded revision. A collection window already in progress is re-evaluated immediately. This host-local Unix socket is available to the operator inside the policy container. Live settings last for the lifetime of the model process.
+
+`--order least-buffer` selects the queued observation that reported the fewest remaining policy actions when sampled. Equal values retain arrival order. Legacy clients omit this value and follow known values in this mode. The sample can be stale by dispatch time. Responses identify the policy instance, revision, actual ready count and members of the chosen batch. To exercise a genuine two-candidate choice with a warmed model, run `docker exec -i <policy-container> /.venv/bin/python - < experiments/probe_dispatch.py` on an idle edge host.
+
 On the host running the edge policy, set a maximum number of observations per model call and the time the earliest request can wait for additional arrivals.
 
 ```sh

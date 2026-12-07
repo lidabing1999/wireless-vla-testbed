@@ -33,3 +33,33 @@ class BatchTest(unittest.IsolatedAsyncioTestCase):
             worker.cancel()
             with suppress(asyncio.CancelledError):
                 await worker
+
+    async def test_live_change_reorders_only_waiting_requests(self):
+        calls = []
+
+        def infer(rows):
+            calls.append(rows)
+            return [{"value": x} for x in rows]
+
+        scheduler = Microbatcher(infer, 3, 1000)
+        worker = asyncio.create_task(scheduler.run())
+        try:
+            a = asyncio.create_task(scheduler.submit(1, "first", 4))
+            b = asyncio.create_task(scheduler.submit(2, "urgent", 0))
+            async with scheduler.changed:
+                await asyncio.wait_for(scheduler.changed.wait_for(lambda: len(scheduler.pending) == 2), 1)
+            before = scheduler.status()
+            await scheduler.configure(1, 0, "least-buffer")
+            replies = await asyncio.gather(a, b)
+            self.assertEqual(calls, [[2], [1]])
+            receipt = replies[1]["server_timing"]
+            self.assertEqual((receipt["revision"], receipt["ready_count"], receipt["instance"]),
+                             (before["revision"] + 1, 2, before["instance"]))
+            self.assertEqual([c["id"] for c in receipt["candidates"]], ["first", "urgent"])
+            with self.assertRaises(ValueError):
+                await scheduler.configure(0, 0, "fifo")
+            self.assertEqual(scheduler.status()["revision"], receipt["revision"])
+        finally:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker

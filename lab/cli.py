@@ -54,6 +54,13 @@ def arguments():
     init.add_argument("--mujoco-gl", choices=("egl", "osmesa"))
     init.add_argument("--ue-count", type=bounded(1, MAX_UES), default=1)
     init.add_argument("--radio-preset", choices=RADIO_PRESETS, default=DEFAULTS["radio_preset"])
+    dispatch = actions.add_parser("dispatch", help="inspect or update the running GPU scheduler")
+    live = dispatch.add_subparsers(dest="dispatch_op", required=True)
+    live.add_parser("status")
+    update = live.add_parser("set")
+    update.add_argument("size", type=bounded(1, 16))
+    update.add_argument("--wait-ms", type=bounded(0, 1000), default=0)
+    update.add_argument("--order", choices=("fifo", "least-buffer"), default="fifo")
     batch = actions.add_parser("batch", help="configure GPU inference microbatches on the edge host")
     batch.add_argument("size", type=bounded(1, 16))
     batch.add_argument("--wait-ms", type=bounded(0, 1000), default=0, help="maximum collection delay for the oldest request")
@@ -225,6 +232,12 @@ def main():
         return
 
     site_path = args.site.expanduser().absolute()
+    if action == "dispatch":
+        op = {"op": args.dispatch_op}
+        if args.dispatch_op == "set":
+            op.update(size=args.size, wait_ms=args.wait_ms, order=args.order)
+        return containers.compose("edge", load_site(site_path), "exec", "-T", "policy", "/.venv/bin/python",
+                                  "/wvla/dispatch_control.py", json.dumps(op))
     if action == "batch":
         with lock(site_path.with_suffix(".lock")):
             data = json.loads(site_path.read_text())
