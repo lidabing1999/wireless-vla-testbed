@@ -67,6 +67,9 @@ def timed_infer(self, observation):
         response_bytes=len(reply),
         returned_steps=len(response["actions"]),
         server_infer_ms=(response.get("server_timing") or {}).get("infer_ms"),
+        server_batch_id=(response.get("server_timing") or {}).get("batch_id"),
+        server_batch_size=(response.get("server_timing") or {}).get("batch_size"),
+        server_queue_ms=(response.get("server_timing") or {}).get("queue_ms"),
     )
     return response
 

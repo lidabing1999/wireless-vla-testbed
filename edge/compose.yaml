@@ -6,12 +6,16 @@ services:
       args:
         PIP_INDEX_URL: ${POLICY_PIP_INDEX:-https://pypi.org/simple}
         POLICY_WHEEL_ORIGIN: ${POLICY_WHEEL_ORIGIN:-https://files.pythonhosted.org}
+    command: ["/.venv/bin/python", "/wvla/serve_batched.py"]
     environment:
+      VLA_BATCH_SIZE: ${VLA_BATCH_SIZE:-1}
+      VLA_BATCH_WAIT_MS: ${VLA_BATCH_WAIT_MS:-0}
       OPENPI_DATA_HOME: /openpi_assets
       XLA_PYTHON_CLIENT_PREALLOCATE: "false"
       IS_DOCKER: "true"
     volumes:
       - ${MODEL_CACHE:?required}:/openpi_assets
+      - ${EDGE_SERVER:?required}:/wvla:ro
     ports:
       - "127.0.0.1:${POLICY_HOST_PORT:-8000}:8000"
     networks:

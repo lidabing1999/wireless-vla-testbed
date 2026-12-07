@@ -52,6 +52,8 @@ def compose(role, site, *args, context=None, stdin_data=None):
             env |= {"EDGE_CONTEXT": str(context or RUNTIME / "edge/context"),
                     "POLICY_IMAGE": os.environ.get("VLA_POLICY_IMAGE", f"{site['project']}-openpi:pi05-215abfb"),
                     "MODEL_CACHE": str(cache), "NVIDIA_GPU": site["gpu"],
+                    "EDGE_SERVER": str(ROOT / "edge"), "VLA_BATCH_SIZE": str(site["gpu_batch_size"]),
+                    "VLA_BATCH_WAIT_MS": str(site["gpu_batch_wait_ms"]),
                     "POLICY_HOST_PORT": str(site["policy_host_port"]),
                     "POLICY_PIP_INDEX": os.environ.get("POLICY_PIP_INDEX", "https://pypi.org/simple"),
                     "POLICY_WHEEL_ORIGIN": os.environ.get("POLICY_WHEEL_ORIGIN", "https://files.pythonhosted.org")}

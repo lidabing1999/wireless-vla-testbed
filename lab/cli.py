@@ -52,6 +52,9 @@ def arguments():
     init.add_argument("--mujoco-gl", choices=("egl", "osmesa"))
     init.add_argument("--ue-count", type=bounded(1, MAX_UES), default=1)
     init.add_argument("--radio-preset", choices=RADIO_PRESETS, default=DEFAULTS["radio_preset"])
+    batch = actions.add_parser("batch", help="configure GPU inference microbatches on the edge host")
+    batch.add_argument("size", type=bounded(1, 16))
+    batch.add_argument("--wait-ms", type=bounded(0, 1000), default=0, help="maximum collection delay for the oldest request")
     control = actions.add_parser("prb", help="control new uplink data grants through FlexRIC")
     sub = control.add_subparsers(dest="prb_command", required=True)
     sub.add_parser("prepare").add_argument("--jobs", type=bounded(1, 64), default=4)
@@ -211,6 +214,14 @@ def main():
         return
 
     site_path = args.site.expanduser().absolute()
+    if action == "batch":
+        with lock(site_path.with_suffix(".lock")):
+            data = json.loads(site_path.read_text())
+            data.update(gpu_batch_size=args.size, gpu_batch_wait_ms=args.wait_ms)
+            validate_site(data)
+            write_file(site_path, json.dumps(data, indent=2) + "\n")
+        print("GPU batch settings saved. Run lab up edge to apply.")
+        return
     if action == "prb":
         if args.prb_command == "prepare":
             install.require_linux()

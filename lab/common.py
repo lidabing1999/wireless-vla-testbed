@@ -50,6 +50,9 @@ def validate_site(site):
     if ipip:
         site = IPIP_DEFAULTS | site
     site = DEFAULTS | site | {"topology": topology}
+    for key, low, high in (("gpu_batch_size", 1, 16), ("gpu_batch_wait_ms", 0, 1000)):
+        if type(site[key]) is not int or not low <= site[key] <= high:
+            raise ValueError(f"{key} must be an integer from {low} through {high}")
     if type(site["prb_control"]) is not bool:
         raise ValueError("prb_control must be a boolean")
     if site["radio_preset"] not in RADIO_PRESETS:
