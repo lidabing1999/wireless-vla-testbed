@@ -121,6 +121,10 @@ def arguments():
     sim = actions.add_parser("sim", help="check rendering, check UE path, or run an episode")
     sim_actions = sim.add_subparsers(dest="simulation", required=True)
     sim_actions.add_parser("check", help="render one local frame with no policy server")
+    score = sim_actions.add_parser("score", help="evaluate task and update budgets and deduplicate shared resources")
+    score.add_argument("runs", type=Path, nargs="+", help="an episode, multi-UE group, or explicitly grouped episodes")
+    score.add_argument("--update-budget-ms", type=float)
+    score.add_argument("--task-deadline-s", type=float)
     summarize_trace = sim_actions.add_parser("requests", help="rebuild the per-request ledger from a saved episode")
     summarize_trace.add_argument("run_dir", type=Path)
     probe = sim_actions.add_parser("probe", help="verify policy HTTP health over the UE TUN")
@@ -233,6 +237,10 @@ def main():
             install.prepare_sim()
         return
 
+    if action == "sim" and args.simulation == "score":
+        from score import score
+        print(json.dumps(score(args.runs, args.update_budget_ms, args.task_deadline_s), indent=2))
+        return
     if action == "sim" and args.simulation == "requests":
         run = args.run_dir.expanduser().resolve()
         if not (run / "trace.jsonl").is_file():
