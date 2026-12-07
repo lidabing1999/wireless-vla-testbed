@@ -21,6 +21,7 @@ POLICY_PORT = 8000
 RADIO_PRESETS = {"mimo40": (106, 2, 621312, 6), "siso20": (51, 1, 623424, 8),
                  "siso100": (273, 1, 623424, 8)}
 DEFAULTS = json.loads((ROOT / "config/site.example.json").read_text())
+LEGACY_TUNNEL_DEFAULTS = {"tunnel": "vla-n2n3", "tunnel_subnet": "172.31.250.0/30"}
 OFFSETS = {"NRF": 2, "MYSQL": 3, "AMF": 4, "SMF": 5, "UPF": 6, "DN": 7,
            "UDR": 8, "UDM": 9, "AUSF": 10, "IMS_SLOT": 11, "POLICY": 12}
 
@@ -37,31 +38,36 @@ def load_site(path):
     if topology == "dual":
         required.update(("ran_ip", "edge_ip"))
     missing = required - site.keys()
-    unknown = site.keys() - DEFAULTS.keys() - required - {"additional_ues"}
+    unknown = site.keys() - DEFAULTS.keys() - LEGACY_TUNNEL_DEFAULTS.keys() - required - {"additional_ues"}
     if missing or unknown:
         raise ValueError(f"site fields missing {sorted(missing)} or unknown {sorted(unknown)}")
+    legacy_tunnel = topology == "dual" and bool(site.keys() & LEGACY_TUNNEL_DEFAULTS.keys())
+    if legacy_tunnel:
+        site = LEGACY_TUNNEL_DEFAULTS | site
     site = DEFAULTS | site | {"topology": topology}
     if site["radio_preset"] not in RADIO_PRESETS:
         raise ValueError(f"choose radio_preset from {list(RADIO_PRESETS)}")
     underlay = [ipaddress.IPv4Address(site[k]) for k in ("ran_ip", "edge_ip")] if topology == "dual" else []
-    tunnel = ipaddress.IPv4Network(site["tunnel_subnet"])
     bridge = ipaddress.IPv4Network(site["bridge_subnet"])
     ue_pool = ipaddress.IPv4Network("10.0.0.0/16")
     if underlay and (underlay[0] == underlay[1] or any(
         ip.is_unspecified or ip.is_loopback or ip.is_multicast for ip in underlay
     )):
-        raise ValueError("ran_ip and edge_ip must be distinct, routable underlay IPv4 addresses")
-    if tunnel.prefixlen != 30 or not 16 <= bridge.prefixlen <= 28:
-        raise ValueError("use a /30 for tunnel_subnet and a /16 through /28 for bridge_subnet")
-    if bridge.overlaps(ue_pool) or (topology == "dual" and (
-            tunnel.overlaps(bridge) or tunnel.overlaps(ue_pool)
-            or any(ip in tunnel or ip in bridge or ip in ue_pool for ip in underlay))):
-        raise ValueError("underlay, tunnel, Docker bridge, and UE address ranges must be disjoint")
-    for key in ("bridge", "tunnel", "ue_namespace"):
+        raise ValueError("ran_ip and edge_ip must be distinct, routable host IPv4 addresses")
+    if not 16 <= bridge.prefixlen <= 28:
+        raise ValueError("use a /16 through /28 for bridge_subnet")
+    if bridge.overlaps(ue_pool) or any(ip in bridge or ip in ue_pool for ip in underlay):
+        raise ValueError("host, Docker bridge, and UE address ranges must be disjoint")
+    if legacy_tunnel:
+        tunnel = ipaddress.IPv4Network(site["tunnel_subnet"])
+        if tunnel.prefixlen != 30 or tunnel.overlaps(bridge) or tunnel.overlaps(ue_pool) or any(ip in tunnel for ip in underlay):
+            raise ValueError("legacy tunnel_subnet must be a separate /30")
+    interface_keys = ("bridge", "ue_namespace", "tunnel") if legacy_tunnel else ("bridge", "ue_namespace")
+    for key in interface_keys:
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,14}", site[key]):
             raise ValueError(f"{key} must contain 1–15 lowercase letters, digits or hyphens")
-    if len({site[k] for k in ("bridge", "tunnel", "ue_namespace")}) != 3:
-        raise ValueError("bridge, tunnel and ue_namespace must be distinct")
+    if len({site[k] for k in interface_keys}) != len(interface_keys):
+        raise ValueError("interface and namespace names must be distinct")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", site["project"]):
         raise ValueError("project must be a valid Docker Compose project prefix")
     if not re.fullmatch(r"[0-9]+|GPU-[0-9a-fA-F-]+", site["gpu"]):
@@ -90,9 +96,11 @@ def load_site(path):
     site["bridge_gateway"] = str(bridge.network_address + 1)
     if topology == "dual":
         site["ran_ip"], site["edge_ip"] = map(str, underlay)
-        site["ran_tunnel"] = str(tunnel.network_address + 2)
-        site["core_tunnel"] = str(tunnel.network_address + 1)
-        site["ran_bind"] = site["ran_tunnel"]
+        site["ran_bind"] = site["ran_ip"]
+        if legacy_tunnel:
+            site["ran_tunnel"] = str(tunnel.network_address + 2)
+            site["core_tunnel"] = str(tunnel.network_address + 1)
+            site["ran_bind"] = site["ran_tunnel"]
     else:
         for key in ("ran_ip", "edge_ip", "tunnel", "tunnel_subnet"):
             site.pop(key)

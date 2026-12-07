@@ -16,7 +16,7 @@ import install
 import network
 import radio
 import simulation
-from common import DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT, command, extend_ues, load_site, lock, terminals, write_file
+from common import DEFAULTS, LEGACY_TUNNEL_DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT, command, extend_ues, load_site, lock, terminals, write_file
 
 HOST_ROLES = ("core", "edge", "ran", "sim")
 
@@ -41,10 +41,8 @@ def arguments():
     init.add_argument("--edge-ip")
     init.add_argument("--gpu", default=DEFAULTS["gpu"])
     init.add_argument("--bridge-subnet", default=DEFAULTS["bridge_subnet"])
-    init.add_argument("--tunnel-subnet", default=DEFAULTS["tunnel_subnet"])
     init.add_argument("--project", default=DEFAULTS["project"])
     init.add_argument("--bridge", default=DEFAULTS["bridge"])
-    init.add_argument("--tunnel", default=DEFAULTS["tunnel"])
     init.add_argument("--ue-namespace", default=DEFAULTS["ue_namespace"])
     init.add_argument("--policy-host-port", type=bounded(1024, 65535), default=8000)
     init.add_argument("--mujoco-gl", choices=("egl", "osmesa"))
@@ -78,7 +76,7 @@ def arguments():
         if name == "up":
             part.add_argument("--timeout", type=bounded(1, 7200))
 
-    net = actions.add_parser("network", help="configure IPIP and scoped forwarding on this host")
+    net = actions.add_parser("network", help="configure N2/N3 routing and scoped forwarding on this host")
     net.add_argument("role", choices=("core", "ran"))
     modems = actions.add_parser("radio", help="run the VRTSIM modems in the foreground")
     modems.add_argument("component", choices=("gnb", "ue", "both"), default="both", nargs="?")
@@ -125,7 +123,7 @@ def init_site(path, overrides, count=1):
     if not overrides.get("mujoco_gl"):
         data["mujoco_gl"] = "osmesa" if data["topology"] == "single" else "egl"
     if data["topology"] == "single":
-        for key in ("ran_ip", "edge_ip", "tunnel", "tunnel_subnet"):
+        for key in ("ran_ip", "edge_ip"):
             data.pop(key, None)
     data.update({"imsi": f"00101{secrets.randbelow(10**10):010}",
                  "k": secrets.token_hex(16), "opc": secrets.token_hex(16),
@@ -207,7 +205,8 @@ def main():
         print(f"Site configured for {args.count} UEs. Copy this private file to the other host.")
         return
     if action == "plan":
-        fields = set(DEFAULTS) | {"ran_tunnel", "core_tunnel", "addresses", "ran_bind", "bridge_gateway"}
+        fields = DEFAULTS.keys() | LEGACY_TUNNEL_DEFAULTS.keys() | {
+            "ran_tunnel", "core_tunnel", "addresses", "ran_bind", "bridge_gateway"}
         plan = {key: value for key, value in site.items() if key in fields}
         plan["ue_namespaces"] = [ue["namespace"] for ue in terminals(site)]
         print(json.dumps(plan, indent=2))

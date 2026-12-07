@@ -41,7 +41,7 @@ flowchart LR
     GNB <-->|N3 · GTP-U| UPF
 ```
 
-gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，并在 UE 网络命名空间内发起推理请求。核心网和策略服务通过 Docker Compose 运行。单机部署时，gNB 通过本机 Docker bridge 接入核心网；双机部署时，N2/N3 经过 IPIP 隧道，gNB 和 UE 仍位于同一台主机。
+gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，并在 UE 网络命名空间内发起推理请求。核心网和策略服务通过 Docker Compose 运行。单机部署时，gNB 通过本机 Docker 网桥接入核心网。新建双机站点时，gNB 通过局域网把 N2/N3 流量发给核心网主机，再由其转发到 Docker 网桥。
 
 ## 配置与分组件部署
 
@@ -69,30 +69,11 @@ gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，
 
 ## 双机部署
 
-两台主机需要互通 IPv4 并放行 IPIP（IP 协议号 4）。核心网主机使用 Docker 的 iptables 后端。把下面的示例地址换成实际互通地址，只生成一次站点文件，并复制到两台主机各自仓库的 `local/site.json`。复制后的文件权限保持为 `0600`。
+[从两台空白 Ubuntu 主机跑通单 UE 单臂闭环](docs/dual-host-single-ue.md)。教程从两台主机分别克隆仓库开始，依次启动 OAI 核心网、π₀.₅、gNB 和 UE，再通过 UE 用户面执行一次 LIBERO 放碗任务。
 
-```bash
-./bin/lab init --topology dual --ran-ip 192.0.2.10 --edge-ip 192.0.2.20 --gpu 0
-./bin/lab plan
-```
+新建站点使用局域网直路由。gNB 经核心网主机的局域网 IP 访问 Docker 网桥里的 AMF 和 UPF。两端使用同一份 `local/site.json`，其中记录两台主机的地址和 UE 鉴权信息。
 
-**核心网与 GPU 主机**
-
-```bash
-./bin/lab deploy core
-./bin/lab deploy edge
-```
-
-**RAN 与仿真主机**
-
-```bash
-./bin/lab deploy sim
-./bin/lab deploy ran
-./bin/lab sim probe
-./bin/lab sim run bowl
-```
-
-`deploy core` 和 `deploy ran` 分别配置本端 IPIP 隧道。只替换 RAN 时，继续使用与原核心网数据库匹配的 IMSI、K 和 OPc。
+已有的站点文件若包含旧隧道字段，仍按原地址运行。只替换 RAN 时，继续使用与原核心网数据库匹配的 IMSI、K 和 OPc。
 
 ## 多终端与多机械臂
 
