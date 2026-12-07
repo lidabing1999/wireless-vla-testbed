@@ -16,7 +16,8 @@ import install
 import network
 import radio
 import simulation
-from common import DEFAULTS, LEGACY_TUNNEL_DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT, command, extend_ues, load_site, lock, terminals, write_file
+from common import (DEFAULTS, IPIP_DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT,
+                    command, extend_ues, load_site, lock, terminals, validate_site, write_file)
 
 HOST_ROLES = ("core", "edge", "ran", "sim")
 
@@ -39,6 +40,7 @@ def arguments():
     init.add_argument("--topology", choices=("single", "dual"))
     init.add_argument("--ran-ip")
     init.add_argument("--edge-ip")
+    init.add_argument("--ipip", action="store_true", help="use IPIP for dual hosts separated by a router")
     init.add_argument("--gpu", default=DEFAULTS["gpu"])
     init.add_argument("--bridge-subnet", default=DEFAULTS["bridge_subnet"])
     init.add_argument("--project", default=DEFAULTS["project"])
@@ -76,8 +78,8 @@ def arguments():
         if name == "up":
             part.add_argument("--timeout", type=bounded(1, 7200))
 
-    net = actions.add_parser("network", help="configure N2/N3 routing and scoped forwarding on this host")
-    net.add_argument("role", choices=("core", "ran"))
+    net = actions.add_parser("network", help="configure N2/N3 routing or enable IPIP in the site configuration")
+    net.add_argument("role", choices=("core", "ran", "ipip"))
     modems = actions.add_parser("radio", help="run the VRTSIM modems in the foreground")
     modems.add_argument("component", choices=("gnb", "ue", "both"), default="both", nargs="?")
     modems.add_argument("--profile", choices=("full", "ul32", "dl4"), default="full")
@@ -172,7 +174,11 @@ def main():
         topology = args.topology or ("dual" if args.ran_ip or args.edge_ip else "single")
         if topology == "dual" and not (args.ran_ip and args.edge_ip):
             raise ValueError("a dual-host site requires both --ran-ip and --edge-ip")
+        if args.ipip and topology != "dual":
+            raise ValueError("--ipip requires a dual-host site")
         values = {key: getattr(args, key) for key in DEFAULTS}
+        if args.ipip:
+            values.update(IPIP_DEFAULTS)
         init_site(args.site, values | {"topology": topology}, args.ue_count)
         return
     if action == "doctor":
@@ -204,8 +210,16 @@ def main():
             write_file(site_path, json.dumps(data, indent=2) + "\n")
         print(f"Site configured for {args.count} UEs. Copy this private file to the other host.")
         return
+    if action == "network" and args.role == "ipip":
+        with lock(site_path.with_suffix(".lock")):
+            data = IPIP_DEFAULTS | json.loads(site_path.read_text())
+            if validate_site(data)["topology"] != "dual":
+                raise ValueError("IPIP requires a dual-host site")
+            write_file(site_path, json.dumps(data, indent=2) + "\n")
+        print("Site configured for IPIP. Copy this private file to the other host.")
+        return
     if action == "plan":
-        fields = DEFAULTS.keys() | LEGACY_TUNNEL_DEFAULTS.keys() | {
+        fields = DEFAULTS.keys() | IPIP_DEFAULTS.keys() | {
             "ran_tunnel", "core_tunnel", "addresses", "ran_bind", "bridge_gateway"}
         plan = {key: value for key, value in site.items() if key in fields}
         plan["ue_namespaces"] = [ue["namespace"] for ue in terminals(site)]

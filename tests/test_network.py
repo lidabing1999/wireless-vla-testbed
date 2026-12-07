@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,6 +30,23 @@ class NetworkTest(unittest.TestCase):
         self.assertNotIn("tunnel_subnet", self.site)
         self.assertEqual(self.site["ran_bind"], "192.0.2.10")
         self.assertEqual(self.legacy_site["ran_bind"], "172.31.249.2")
+
+    def test_init_and_enable_ipip_from_cli_without_replacing_subscriptions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for flags in ([], ["--ipip"]):
+                with self.subTest(flags=flags):
+                    path = Path(directory) / ("ipip.json" if flags else "lan.json")
+                    cli = [str(ROOT / "bin/lab"), "--site", str(path)]
+                    subprocess.run([*cli, "init", "--topology", "dual", "--ran-ip", "192.0.2.10",
+                                    "--edge-ip", "198.51.100.20", *flags], check=True, capture_output=True)
+                    original = json.loads(path.read_text())
+                    self.assertEqual("tunnel" in original, bool(flags))
+
+                    subprocess.run([*cli, "network", "ipip"], check=True, capture_output=True)
+                    updated = json.loads(path.read_text())
+                    self.assertEqual({key: updated[key] for key in original}, original)
+                    self.assertEqual(load_site(path)["ran_bind"], "172.31.250.2")
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_lan_lookup_rejects_routed_peer_and_bridge_overlap(self):
         with patch("network.route", return_value={"dev": "eth0", "gateway": "192.0.2.1"}):

@@ -47,7 +47,7 @@ def apply(role, site):
         verify_ran(site)
         return
     if "tunnel" in site:
-        apply_legacy_tunnel(role, site)
+        apply_ipip(role, site)
     else:
         apply_direct_routing(role, site)
 
@@ -56,7 +56,8 @@ def lan_interface(here, peer, bridge_subnet):
     entry = route(peer, source=here)
     interface = entry.get("dev")
     if not interface or entry.get("gateway") or entry.get("type") == "local":
-        raise ValueError(f"{peer} must be directly reachable from {here} on the same LAN")
+        raise ValueError(f"{peer} must be directly reachable from {here} on the same LAN; "
+                         "use lab network ipip for hosts separated by a router")
     links = json.loads(output("ip", "-j", "-4", "addr", "show", "dev", interface))
     addresses = [addr for link in links for addr in link.get("addr_info", []) if addr["local"] == here]
     if not addresses:
@@ -97,7 +98,7 @@ def apply_direct_routing(role, site):
     print(f"{role}: N2/N3 routing uses {interface} between {here} and {peer}.", flush=True)
 
 
-def apply_legacy_tunnel(role, site):
+def apply_ipip(role, site):
     interface = site["tunnel"]
     edge = role == "core"
     here, peer = (site["edge_ip"], site["ran_ip"]) if edge else (site["ran_ip"], site["edge_ip"])
@@ -110,7 +111,8 @@ def apply_legacy_tunnel(role, site):
         else:
             for address in destinations:
                 exact = json.loads(output("ip", "-j", "-4", "route", "show", "exact", f"{address}/32"))
-                if any(entry.get("dev") != interface for entry in exact):
+                if any(entry.get("dev") != interface and
+                       (entry.get("gateway"), entry.get("prefsrc")) != (peer, here) for entry in exact):
                     raise ValueError(f"{address}/32 already uses a different interface")
         command("ip", "-4", "route", "get", peer, "from", here, stdout=subprocess.DEVNULL)
         command("modprobe", "ipip")
@@ -135,7 +137,9 @@ def apply_legacy_tunnel(role, site):
             enable_forwarding(site, interface, site["ran_tunnel"])
         else:
             for address in destinations:
-                command("ip", "route", "replace", f"{address}/32", "via", site["core_tunnel"], "dev", interface)
+                command("ip", "route", "replace", f"{address}/32", "via", site["core_tunnel"],
+                        "dev", interface, "src", inside)
+            verify_ran(site)
         print(f"{role}: {interface} {inside}/30 is up.", flush=True)
 
 

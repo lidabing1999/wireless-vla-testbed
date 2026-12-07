@@ -1,6 +1,6 @@
 # 双机部署单 UE 单臂闭环
 
-在两台同一局域网的 Ubuntu 主机上，从 GitHub 克隆项目，启动一个 20 MHz gNB 和一个 UE，经 5G 用户面完成一次 LIBERO 放碗任务。首次安装时，部署命令会下载源码、依赖、容器镜像和策略权重。
+在两台可互通的 Ubuntu 主机上，从 GitHub 克隆项目，启动一个 20 MHz gNB 和一个 UE，经 5G 用户面完成一次 LIBERO 放碗任务。首次安装时，部署命令会下载源码、依赖、容器镜像和策略权重。
 
 ## 1. 确认两台主机的分工
 
@@ -9,7 +9,7 @@
 | A | `192.168.1.20` | OAI 核心网、OpenPI π₀.₅ | Ubuntu 22.04 x86_64，NVIDIA GPU，sudo |
 | B | `192.168.1.10` | OAI gNB、1 个 UE、LIBERO/MuJoCo | Ubuntu 22.04 x86_64，支持 AVX2 的 CPU，可用的 EGL 渲染环境，sudo |
 
-把示例地址替换成两台主机实际互通的局域网 IPv4 地址。两台主机需要访问 Ubuntu 软件源、GitHub 和各自使用的依赖源。A 还需要下载容器镜像和 OpenPI 权重，B 需要访问 Python 软件源和 PyTorch wheel 源。建议为项目与首次构建预留至少 50 GB 磁盘空间。
+把示例地址替换成两台主机实际互通的 IPv4 地址。同一局域网用直路由。经过网关时，选择 IPIP，并确认中间网络允许双向 IP 协议号 4。两台主机需要访问 Ubuntu 软件源、GitHub 和各自使用的依赖源。A 还需要下载容器镜像和 OpenPI 权重，B 需要访问 Python 软件源和 PyTorch wheel 源。建议为项目与首次构建预留至少 50 GB 磁盘空间。
 
 ## 2. 在 A 和 B 各自克隆项目
 
@@ -38,7 +38,9 @@ git rev-parse HEAD
 ./bin/lab plan
 ```
 
-`--edge-ip` 是 A 的局域网地址，`--ran-ip` 是 B 的局域网地址。这个命令生成 `local/site.json`，并配置一个 UE、20 MHz 单天线载波、EGL 离屏渲染和 A 的第 0 块 GPU。`plan` 应显示 `ue_namespaces` 只有 `vla-ue`，`ran_bind` 是 B 的局域网地址。
+`--edge-ip` 是 A 的 IPv4 地址，`--ran-ip` 是 B 的 IPv4 地址。两个地址之间经过网关时，在上面的初始化命令末尾加 `--ipip`。项目会为隧道选用默认名称和地址。`plan` 应显示 `ue_namespaces` 只有 `vla-ue`。直路由时，`ran_bind` 是 B 的主机地址。IPIP 下，它是 B 的隧道地址。
+
+这个示例使用一个 UE、20 MHz 单天线载波、EGL 离屏渲染和 A 上编号为 0 的 GPU。
 
 默认 Docker 网桥网段是 `192.168.70.128/26`。如果它与两机已有网段重叠，先选一段空闲网段，再在首次 `init` 命令末尾加上对应的 `--bridge-subnet`。
 
@@ -53,6 +55,10 @@ scp -3 -p "${CORE_SSH}:wireless-vla-testbed/local/site.json" \
 ```
 
 在 B 的仓库目录运行 `./bin/lab plan`，确认主机地址和 UE 数量与 A 一致。
+
+### 已初始化的双机站点切换到 IPIP
+
+在 A 的仓库目录运行 `./bin/lab network ipip`，再按上面的复制命令把更新后的配置同步到 B。该命令保留 UE 订阅和数据库密码。如果核心网已运行，在 A 执行 `sudo ./bin/lab network core`，在 B 执行 `sudo ./bin/lab network ran`。开启 gNB 和 UE 前完成两端设置。
 
 ## 4. 在 A 启动核心网和 π₀.₅
 
@@ -114,7 +120,7 @@ sudo ./bin/lab network ran
 sudo ./bin/lab radio gnb
 ```
 
-第一条命令会把去往 AMF 和 UPF 的流量指向 A 的局域网 IP。看到 `gNB VRTSIM and AMF association are ready.` 表示 gNB 已连到核心网。保持这个终端开着。
+第一条命令会配置去往 AMF 和 UPF 的路由。直路由以 A 的局域网 IP 为下一跳，IPIP 以 A 的隧道 IP 为下一跳。看到 `gNB VRTSIM and AMF association are ready.` 表示 gNB 已连到核心网。保持这个终端开着。
 
 ### B 的终端 2
 

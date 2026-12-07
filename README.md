@@ -41,7 +41,7 @@ flowchart LR
     GNB <-->|N3 · GTP-U| UPF
 ```
 
-gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，并在 UE 网络命名空间内发起推理请求。核心网和策略服务通过 Docker Compose 运行。单机部署时，gNB 通过本机 Docker 网桥接入核心网。新建双机站点时，gNB 通过局域网把 N2/N3 流量发给核心网主机，再由其转发到 Docker 网桥。
+gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，并在 UE 网络命名空间内发起推理请求。核心网和策略服务通过 Docker Compose 运行。单机部署时，gNB 通过本机 Docker 网桥接入核心网。双机部署时，N2/N3 可经局域网直路由或 IPIP 到达核心网主机，再由其转发到 Docker 网桥。
 
 ## 配置与分组件部署
 
@@ -71,9 +71,9 @@ gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，
 
 [从两台空白 Ubuntu 主机跑通单 UE 单臂闭环](docs/dual-host-single-ue.md)。教程从两台主机分别克隆仓库开始，依次启动 OAI 核心网、π₀.₅、gNB 和 UE，再通过 UE 用户面执行一次 LIBERO 放碗任务。
 
-新建站点使用局域网直路由。gNB 经核心网主机的局域网 IP 访问 Docker 网桥里的 AMF 和 UPF。两端使用同一份 `local/site.json`，其中记录两台主机的地址和 UE 鉴权信息。
+同一局域网的两台主机使用默认的直路由。两台主机经过网关互通且网络允许 IPIP（IP 协议号 4）时，在初始化命令加上 `--ipip`。两端使用同一份 `local/site.json`，其中记录两台主机的地址和 UE 鉴权信息。
 
-已有的站点文件若包含旧隧道字段，仍按原地址运行。只替换 RAN 时，继续使用与原核心网数据库匹配的 IMSI、K 和 OPc。
+已有站点可在核心网主机运行 `./bin/lab network ipip` 后同步配置。已有的站点文件若包含隧道字段，继续使用原地址。
 
 ## 多终端与多机械臂
 

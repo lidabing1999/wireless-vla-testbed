@@ -21,13 +21,16 @@ POLICY_PORT = 8000
 RADIO_PRESETS = {"mimo40": (106, 2, 621312, 6), "siso20": (51, 1, 623424, 8),
                  "siso100": (273, 1, 623424, 8)}
 DEFAULTS = json.loads((ROOT / "config/site.example.json").read_text())
-LEGACY_TUNNEL_DEFAULTS = {"tunnel": "vla-n2n3", "tunnel_subnet": "172.31.250.0/30"}
+IPIP_DEFAULTS = {"tunnel": "vla-n2n3", "tunnel_subnet": "172.31.250.0/30"}
 OFFSETS = {"NRF": 2, "MYSQL": 3, "AMF": 4, "SMF": 5, "UPF": 6, "DN": 7,
            "UDR": 8, "UDM": 9, "AUSF": 10, "IMS_SLOT": 11, "POLICY": 12}
 
 
 def load_site(path):
-    site = json.loads(path.read_text())
+    return validate_site(json.loads(path.read_text()))
+
+
+def validate_site(site):
     if not isinstance(site, dict):
         raise ValueError("site configuration must be a JSON object")
     secrets = ("imsi", "k", "opc", "db_password", "db_root_password")
@@ -38,12 +41,12 @@ def load_site(path):
     if topology == "dual":
         required.update(("ran_ip", "edge_ip"))
     missing = required - site.keys()
-    unknown = site.keys() - DEFAULTS.keys() - LEGACY_TUNNEL_DEFAULTS.keys() - required - {"additional_ues"}
+    unknown = site.keys() - DEFAULTS.keys() - IPIP_DEFAULTS.keys() - required - {"additional_ues"}
     if missing or unknown:
         raise ValueError(f"site fields missing {sorted(missing)} or unknown {sorted(unknown)}")
-    legacy_tunnel = topology == "dual" and bool(site.keys() & LEGACY_TUNNEL_DEFAULTS.keys())
-    if legacy_tunnel:
-        site = LEGACY_TUNNEL_DEFAULTS | site
+    ipip = topology == "dual" and bool(site.keys() & IPIP_DEFAULTS.keys())
+    if ipip:
+        site = IPIP_DEFAULTS | site
     site = DEFAULTS | site | {"topology": topology}
     if site["radio_preset"] not in RADIO_PRESETS:
         raise ValueError(f"choose radio_preset from {list(RADIO_PRESETS)}")
@@ -58,11 +61,11 @@ def load_site(path):
         raise ValueError("use a /16 through /28 for bridge_subnet")
     if bridge.overlaps(ue_pool) or any(ip in bridge or ip in ue_pool for ip in underlay):
         raise ValueError("host, Docker bridge, and UE address ranges must be disjoint")
-    if legacy_tunnel:
+    if ipip:
         tunnel = ipaddress.IPv4Network(site["tunnel_subnet"])
         if tunnel.prefixlen != 30 or tunnel.overlaps(bridge) or tunnel.overlaps(ue_pool) or any(ip in tunnel for ip in underlay):
-            raise ValueError("legacy tunnel_subnet must be a separate /30")
-    interface_keys = ("bridge", "ue_namespace", "tunnel") if legacy_tunnel else ("bridge", "ue_namespace")
+            raise ValueError("the IPIP subnet must be a separate /30")
+    interface_keys = ("bridge", "ue_namespace", "tunnel") if ipip else ("bridge", "ue_namespace")
     for key in interface_keys:
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,14}", site[key]):
             raise ValueError(f"{key} must contain 1–15 lowercase letters, digits or hyphens")
@@ -97,7 +100,7 @@ def load_site(path):
     if topology == "dual":
         site["ran_ip"], site["edge_ip"] = map(str, underlay)
         site["ran_bind"] = site["ran_ip"]
-        if legacy_tunnel:
+        if ipip:
             site["ran_tunnel"] = str(tunnel.network_address + 2)
             site["core_tunnel"] = str(tunnel.network_address + 1)
             site["ran_bind"] = site["ran_tunnel"]
