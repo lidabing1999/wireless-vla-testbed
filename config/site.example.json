@@ -9,5 +9,6 @@
   "gpu": "0",
   "policy_host_port": 8000,
   "mujoco_gl": "egl",
-  "radio_preset": "mimo40"
+  "radio_preset": "mimo40",
+  "prb_control": false
 }

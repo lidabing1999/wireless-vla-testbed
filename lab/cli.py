@@ -15,6 +15,7 @@ import host
 import install
 import network
 import radio
+import prb
 import rt_channel
 import simulation
 from common import (DEFAULTS, IPIP_DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT,
@@ -51,6 +52,15 @@ def arguments():
     init.add_argument("--mujoco-gl", choices=("egl", "osmesa"))
     init.add_argument("--ue-count", type=bounded(1, MAX_UES), default=1)
     init.add_argument("--radio-preset", choices=RADIO_PRESETS, default=DEFAULTS["radio_preset"])
+    control = actions.add_parser("prb", help="control new uplink data grants through FlexRIC")
+    sub = control.add_subparsers(dest="prb_command", required=True)
+    sub.add_parser("prepare").add_argument("--jobs", type=bounded(1, 64), default=4)
+    sub.add_parser("enable")
+    sub.add_parser("disable")
+    limit = sub.add_parser("set")
+    limit.add_argument("cap", type=bounded(0, 275), help="maximum PRBs; zero clears this override")
+    limit.add_argument("--rnti", type=lambda value: bounded(0, 65535)(int(value, 0)), default=0,
+                       help="decimal or hex RNTI; zero applies to the cell")
     expand = actions.add_parser("ues", help="extend the UE roster in an existing private site file")
     expand.add_argument("count", type=bounded(1, MAX_UES))
     expand.add_argument("--radio-preset", choices=RADIO_PRESETS)
@@ -181,7 +191,7 @@ def main():
             raise ValueError("a dual-host site requires both --ran-ip and --edge-ip")
         if args.ipip and topology != "dual":
             raise ValueError("--ipip requires a dual-host site")
-        values = {key: getattr(args, key) for key in DEFAULTS}
+        values = {key: getattr(args, key, default) for key, default in DEFAULTS.items()}
         if args.ipip:
             values.update(IPIP_DEFAULTS)
         init_site(args.site, values | {"topology": topology}, args.ue_count)
@@ -201,6 +211,15 @@ def main():
         return
 
     site_path = args.site.expanduser().absolute()
+    if action == "prb":
+        if args.prb_command == "prepare":
+            install.require_linux()
+            return prb.prepare(args.jobs)
+        if args.prb_command in ("enable", "disable"):
+            prb.configure(site_path, args.prb_command == "enable")
+            print("PRB control configuration saved for the next gNB start.")
+            return
+        return prb.set_limit(load_site(site_path), args.rnti, args.cap)
     if action == "channel":
         with lock(site_path.with_suffix(".lock")):
             data = json.loads(site_path.read_text())

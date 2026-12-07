@@ -13,7 +13,7 @@ PACKAGES = {
     "ran": ["autoconf", "automake", "bison", "build-essential", "ca-certificates", "ccache",
             "cmake", "curl", "flex", "gcc-12", "g++-12", "git", "iproute2", "iptables",
             "iperf3", "kmod", "libboost-all-dev", "libcap-dev", "libconfig-dev", "libfftw3-dev", "libgmp-dev",
-            "libnuma-dev", "libreadline-dev", "libsctp-dev", "libssl-dev", "libtool",
+            "libnuma-dev", "libreadline-dev", "libsctp-dev", "libsqlite3-dev", "libssl-dev", "libtool",
             "libyaml-cpp-dev", "ninja-build", "pkg-config", "python3", "zlib1g-dev"],
     "sim": ["build-essential", "ca-certificates", "curl", "ffmpeg", "git", "libegl1", "libegl-mesa0",
             "libgl1", "libglib2.0-0", "libglfw3", "libosmesa6", "python3.10", "python3.10-dev",
@@ -57,11 +57,11 @@ def prepare_asn1c(jobs):
     return executable
 
 
-def prepare_ran(jobs):
+def prepare_ran(jobs, prb=False):
     with lock(RUNTIME / "locks/ran-prepare"):
         source, simde = fetch("oai"), fetch("simde")
         asn1c = prepare_asn1c(jobs)
-        build = RUNTIME / "ran/build"
+        build = RUNTIME / ("ran/e2build" if prb else "ran/build")
         env = os.environ | {"CC": os.environ.get("CC", "gcc-12"),
                             "CXX": os.environ.get("CXX", "g++-12")}
         cmake_flags = [
@@ -73,7 +73,12 @@ def prepare_ran(jobs):
             f"-DCMAKE_C_FLAGS=-I{simde.parent}",
             f"-DCMAKE_CXX_FLAGS=-I{simde.parent}",
         ]
+        if prb:
+            cmake_flags += ["-DE2_AGENT=ON", "-DWVLA_PRB_CONTROL=ON", "-DE2AP_VERSION=E2AP_V2", "-DKPM_VERSION=KPM_V2_03"]
         command("cmake", "-S", source, "-B", build, "-G", "Ninja", *cmake_flags, env=env)
+        if prb:
+            command("cmake", "--build", build, "--parallel", jobs, "--target", "nr-softmodem")
+            return
         command("cmake", "--build", build, "--parallel", jobs, "--target",
                 "nr-softmodem", "nr-uesoftmodem", "vrtsim", "params_yaml", "params_libconfig",
                 "ldpc", "ldpc_orig", "coding", "dfts")

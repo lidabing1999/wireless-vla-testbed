@@ -11,3 +11,6 @@ function(enable_vrtsim_vectorization)
 endfunction()
 
 cmake_language(DEFER CALL enable_vrtsim_vectorization)
+if(E2_AGENT AND WVLA_PRB_CONTROL)
+  include("${CMAKE_CURRENT_LIST_DIR}/prb/oai.cmake")
+endif()

@@ -1,0 +1,7 @@
+set(WVLA_PRB_SRC "${CMAKE_CURRENT_LIST_DIR}")
+function(wvla_add_prb_xapp)
+  add_executable(wvla_prb_xapp "${WVLA_PRB_SRC}/xapp.c")
+  target_include_directories(wvla_prb_xapp PRIVATE "${CMAKE_SOURCE_DIR}" "${WVLA_PRB_SRC}")
+  target_link_libraries(wvla_prb_xapp PRIVATE e42_xapp pthread sctp dl)
+endfunction()
+cmake_language(DEFER CALL wvla_add_prb_xapp)

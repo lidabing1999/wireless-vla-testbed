@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from common import RADIO_PRESETS, RUNTIME, UE_DEVICE, command, lock, output, render, terminals, write_file
+import prb
 from network import sudo_required, verify_ran
 from rt_channel import replay_config
 
@@ -91,6 +92,14 @@ def run(site, component, profile):
         children = []
         channel_yaml, selection = replay_config(site["channel"], center_hz, logs)
         if gnb:
+            gnb_binary = build / "nr-softmodem"
+            if site["prb_control"]:
+                if not all(path.is_file() for path in (prb.GNB, prb.RIC, prb.CONF, prb.SM_DIR / "librc_sm.so")):
+                    raise ValueError("run lab prb prepare before starting the E2 gNB")
+                ric = start([prb.RIC, *prb.arguments()], logs, build, "ric.log")
+                children.append(ric)
+                stack.callback(stop, ric)
+                gnb_binary = prb.GNB
             core_ready.unlink(missing_ok=True)
             slot_config = f"  - antennas: {ports}x{ports}\n" + "\n".join(
                 f"    {key}: {value}" for key, value in selection.items())
@@ -109,12 +118,14 @@ def run(site, component, profile):
                 config = config.replace("MACRLCs:\n- tr_s_preference: local_L1",
                                         "MACRLCs:\n- tr_s_preference: local_L1\n  dl_max_mcs: 4")
             conf = logs / "gnb.yaml"
+            if site["prb_control"]:
+                config += f"\ne2_agent:\n  near_ric_ip_addr: 127.0.0.1\n  sm_dir: {prb.SM_DIR}/\n"
             write_file(conf, config)
             if sock.is_socket():
                 sock.unlink()
             if sock.exists() or sock.is_symlink():
                 raise ValueError(f"VRTSIM socket path is occupied: {sock}")
-            child = start([build / "nr-softmodem", "-O", conf, *sampling, "--device.name", "vrtsim",
+            child = start([gnb_binary, "-O", conf, *sampling, "--device.name", "vrtsim",
                            "--vrtsim.role", "server", "--vrtsim.timescale", "1.0", "--vrtsim.num_ues", str(len(ues)),
                            "--vrtsim.connection_descriptor", sock], logs, build, "gnb.log")
             children.append(child)

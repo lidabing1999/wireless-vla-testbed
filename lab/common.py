@@ -50,6 +50,8 @@ def validate_site(site):
     if ipip:
         site = IPIP_DEFAULTS | site
     site = DEFAULTS | site | {"topology": topology}
+    if type(site["prb_control"]) is not bool:
+        raise ValueError("prb_control must be a boolean")
     if site["radio_preset"] not in RADIO_PRESETS:
         raise ValueError(f"choose radio_preset from {list(RADIO_PRESETS)}")
     site["channel"] = validate_channel(site.get("channel", {"preset": "off"}), site["radio_preset"])
