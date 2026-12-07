@@ -32,6 +32,10 @@ def summarize(run_dir):
     sim_elapsed = steps[-1]["sim_start_s"] - steps[0]["sim_start_s"]
     return {
         "ticks": len(control), "actions": dict(Counter(row["action"] for row in control)),
+        "policy_steps_while_pending": sum(row["action"] == "policy" and row.get("pending_request") is not None
+                                          for row in control),
+        "skipped_prefix_actions": sum(row.get("skipped_prefix", 0) for row in control),
+        "replaced_actions": sum(row.get("replaced_actions", 0) for row in control),
         "first_step_ns": steps[0]["start_ns"], "last_step_end_ns": steps[-1]["end_ns"],
         "sim_seconds": steps[-1]["sim_end_s"] - steps[0]["sim_start_s"],
         "real_time_factor": sim_elapsed / (sum(gaps) / 1e9) if gaps else None,

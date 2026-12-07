@@ -131,6 +131,8 @@ def episode_options(episode):
     episode.add_argument("--init-state", type=bounded(0, 999), default=0)
     episode.add_argument("--seed", type=bounded(0, 2**32 - 1), default=7)
     episode.add_argument("--replan-steps", type=bounded(1, 10), default=5)
+    episode.add_argument("--action-update", choices=("chunk", "prefetch"), default="chunk")
+    episode.add_argument("--prefetch-lead", type=bounded(1, 10), help="remaining planned actions that trigger a new request")
     episode.add_argument("--timeout", type=bounded(1, 7200), default=290)
     episode.add_argument("--output", default=str(ROOT / "runs"))
 

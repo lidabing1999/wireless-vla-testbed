@@ -155,6 +155,14 @@ gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，
 
 前台 gNB 支持 `--profile full`、`--profile ul32`、`--profile dl4`。`ul32` 保留连续上行 PRB 0–31 和载波最上侧的 8 个 PRB，`dl4` 将 gNB 下行 MCS 上限设为 4。切换档位需要重新启动 gNB 和 UE。
 
+### 调度配置
+
+| 控制项 | 运行位置 | 示例 |
+| --- | --- | --- |
+| [上行新传 PRB 上限](docs/prb-control.md) | RAN 主机，FlexRIC xApp 经 E2 下发、DU dApp 逐次授权执行 | `./bin/lab prb set 8` 设小区默认值，`--rnti 0x1234` 可单独指定一个 UE |
+| [GPU 请求组批](docs/gpu-batching.md) | 边缘推理主机 | `./bin/lab batch 2 --wait-ms 40`，随后用 `./bin/lab up edge` 载入 |
+| [动作更新策略](docs/action-updates.md) | 单臂实时回合或多臂仿真 | `--action-update chunk` 整块执行，或 `--action-update prefetch --prefetch-lead 2` 提前两步发请求 |
+
 ## 版本与缓存
 
 | 路径 | 内容 |

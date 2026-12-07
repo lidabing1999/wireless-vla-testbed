@@ -47,7 +47,7 @@ class RealtimeControl:
             return reply["actions"]
         return None
 
-    def step(self, env, action, kind):
+    def step(self, env, action, kind, **fields):
         self.gripper = float(action[-1])
         start = time.monotonic_ns()
         result = env.step(action)
@@ -55,7 +55,7 @@ class RealtimeControl:
         self.log.write(json.dumps(dict(tick=self.tick, release_ns=self.target, start_ns=start,
                        end_ns=self.finished, missed_releases=self.skipped,
                        finished_in_period=self.finished <= self.target + self.period,
-                       action=kind, request=self.request, observation_ns=self.observed_ns)) + "\n")
+                       action=kind, request=self.request, observation_ns=self.observed_ns, **fields)) + "\n")
         self.target += self.period
         return result
 

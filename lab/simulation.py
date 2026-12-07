@@ -4,6 +4,7 @@ import os
 import pwd
 import signal
 import subprocess
+import sys
 import time
 from contextlib import ExitStack
 from datetime import datetime
@@ -12,6 +13,9 @@ from tempfile import mkdtemp
 
 from common import POLICY_PORT, ROOT, RUNTIME, UE_DEVICE, command, source_path, sudo, terminals, write_file
 from timing import summarize
+
+sys.path.insert(0, str(ROOT / "sim"))
+from action_chunks import lead_steps
 
 PRESETS = {"bowl": ("libero_goal", 1), "two-objects": ("libero_10", 0), "drawer": ("libero_10", 3)}
 
@@ -85,6 +89,7 @@ def check(site):
 
 
 def run(site, args):
+    lead = lead_steps(args.action_update, args.replan_steps, args.prefetch_lead, args.clock)
     python, env = environment(site)
     suite, task = PRESETS[args.preset]
     suite = args.suite or suite
@@ -105,7 +110,8 @@ def run(site, args):
     print(f"Trial output: {run_dir}", flush=True)
     write_file(run_dir / "condition.json", json.dumps(
         {"suite": suite, "task": task, "seed": args.seed, "init_state": args.init_state,
-         "replan_steps": args.replan_steps, "transport": "direct" if args.host else "ue",
+         "replan_steps": args.replan_steps, "action_update": args.action_update, "prefetch_lead": lead,
+         "transport": "direct" if args.host else "ue",
          "ue": args.ue if before else None, "clock": args.clock, "renderer": site["mujoco_gl"],
          "tun": before, "max_control_steps": args.max_control_steps,
          "radio_preset": None if args.host else site["radio_preset"],
@@ -121,7 +127,8 @@ def run(site, args):
              "--args.port", str(port), "--args.task-suite-name", suite, "--args.task-id", str(task),
              "--args.num-trials-per-task", "1", "--args.seed", str(args.seed),
              "--args.replan-steps", str(args.replan_steps), "--args.video-out-path", run_dir,
-             "--args.clock", args.clock]
+             "--args.clock", args.clock, "--args.action-update", args.action_update,
+             "--args.prefetch-lead", str(lead)]
     if args.max_control_steps is not None:
         child.extend(["--args.max-control-steps", str(args.max_control_steps)])
     try:
@@ -182,7 +189,8 @@ def multi(site, site_path, args):
                 task = tasks[number - 1]
                 cmd = [ROOT / "bin/lab", "--site", site_path, "sim", "run", task, "--ue", str(number),
                        "--clock", "realtime", "--output", group / f"ue-{number}"]
-                for key in ("seed", "init_state", "replan_steps", "timeout", "suite", "task", "max_control_steps"):
+                for key in ("seed", "init_state", "replan_steps", "action_update", "prefetch_lead", "timeout",
+                            "suite", "task", "max_control_steps"):
                     value = getattr(args, key)
                     if value is not None:
                         cmd.extend(["--" + key.replace("_", "-"), str(value)])

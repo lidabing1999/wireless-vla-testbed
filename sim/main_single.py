@@ -17,6 +17,7 @@ from openpi_client import image_tools
 from openpi_client import websocket_client_policy as _websocket_client_policy
 import tqdm
 import tyro
+from action_chunks import ActionChunks, lead_steps
 from realtime import RealtimeControl
 
 LIBERO_DUMMY_ACTION = [0.0] * 6 + [-1.0]
@@ -33,6 +34,8 @@ class Args:
     resize_size: int = 224
     replan_steps: int = 5
     clock: str = "blocking"
+    action_update: str = "chunk"
+    prefetch_lead: int | None = None
     max_control_steps: int | None = None
 
     #################################################################################################################
@@ -54,6 +57,7 @@ class Args:
 
 
 def eval_libero(args: Args) -> None:
+    lead = lead_steps(args.action_update, args.replan_steps, args.prefetch_lead, args.clock)
     # Set random seed
     np.random.seed(args.seed)
 
@@ -106,6 +110,7 @@ def eval_libero(args: Args) -> None:
             # Reset environment
             env.reset()
             action_plan = collections.deque()
+            chunks = ActionChunks(args.replan_steps, lead)
 
             # Set initial states
             obs = env.set_init_state(initial_states[episode_idx])
@@ -146,10 +151,8 @@ def eval_libero(args: Args) -> None:
                     # Save preprocessed image for replay video
                     replay_images.append(img)
 
-                    if not action_plan:
-                        # Finished executing previous action chunk -- compute new chunk
-                        # Prepare observations dict
-                        element = {
+                    def observation():
+                        return {
                             "observation/image": img,
                             "observation/wrist_image": wrist_img,
                             "observation/state": np.concatenate(
@@ -162,29 +165,16 @@ def eval_libero(args: Args) -> None:
                             "prompt": str(task_description),
                         }
 
-                        # Query model to get action
-                        if clock:
-                            if clock.pending is None:
-                                clock.submit(client, element, clock.finished)
-                            action_chunk = clock.receive()
-                            if action_chunk is None:
-                                obs, reward, done, info = clock.step(env, clock.hold(), "hold")
-                                t += 1
-                                if done:
-                                    break
-                                continue
-                        else:
-                            action_chunk = client.infer(element)["actions"]
-                        assert (
-                            len(action_chunk) >= args.replan_steps
-                        ), f"We want to replan every {args.replan_steps} steps, but policy only predicts {len(action_chunk)} steps."
-                        action_plan.extend(action_chunk[: args.replan_steps])
-
-                    action = action_plan.popleft()
-
-                    # Execute action in environment
-                    obs, reward, done, info = (clock.step(env, action.tolist(), "policy")
-                                               if clock else env.step(action.tolist()))
+                    if clock:
+                        action, kind, fields = chunks.next(clock, client, observation)
+                        obs, reward, done, info = clock.step(env, action, kind, **fields)
+                    else:
+                        if not action_plan:
+                            chunk = client.infer(observation())["actions"]
+                            if len(chunk) < args.replan_steps:
+                                raise ValueError("policy action horizon is shorter than replan_steps")
+                            action_plan.extend(chunk[:args.replan_steps])
+                        obs, reward, done, info = env.step(action_plan.popleft().tolist())
                     if done:
                         break
                     t += 1
