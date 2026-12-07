@@ -53,6 +53,8 @@ def validate_site(site):
     for key, low, high in (("gpu_batch_size", 1, 16), ("gpu_batch_wait_ms", 0, 1000)):
         if type(site[key]) is not int or not low <= site[key] <= high:
             raise ValueError(f"{key} must be an integer from {low} through {high}")
+    if type(site["grant_telemetry"]) is not bool or site["grant_telemetry"] and not site["prb_control"]:
+        raise ValueError("grant_telemetry requires the E2 PRB build")
     if type(site["prb_control"]) is not bool:
         raise ValueError("prb_control must be a boolean")
     if site["radio_preset"] not in RADIO_PRESETS:

@@ -16,6 +16,8 @@ import install
 import network
 import radio
 import prb
+import grants
+import time
 import rt_channel
 import simulation
 from common import (DEFAULTS, IPIP_DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT,
@@ -60,9 +62,16 @@ def arguments():
     sub.add_parser("prepare").add_argument("--jobs", type=bounded(1, 64), default=4)
     sub.add_parser("enable")
     sub.add_parser("disable")
+    sub.add_parser("telemetry", help="toggle grant collection on the next gNB start").add_argument("mode", choices=("on", "off"))
+    stats = sub.add_parser("stats", help="read recent committed uplink grants as JSON")
+    stats.add_argument("--window-ms", type=bounded(1, 3600000), default=1000)
+    stats.add_argument("--ue", type=bounded(1, MAX_UES))
+    stats.add_argument("--raw", action="store_true")
     limit = sub.add_parser("set")
     limit.add_argument("cap", type=bounded(0, 275), help="maximum PRBs; zero clears this override")
-    limit.add_argument("--rnti", type=lambda value: bounded(0, 65535)(int(value, 0)), default=0,
+    ids = limit.add_mutually_exclusive_group()
+    ids.add_argument("--ue", type=bounded(1, MAX_UES), help="resolve the active UE association")
+    ids.add_argument("--rnti", type=lambda value: bounded(0, 65535)(int(value, 0)), default=0,
                        help="decimal or hex RNTI; zero applies to the cell")
     expand = actions.add_parser("ues", help="extend the UE roster in an existing private site file")
     expand.add_argument("count", type=bounded(1, MAX_UES))
@@ -232,7 +241,22 @@ def main():
             prb.configure(site_path, args.prb_command == "enable")
             print("PRB control configuration saved for the next gNB start.")
             return
-        return prb.set_limit(load_site(site_path), args.rnti, args.cap)
+        if args.prb_command == "telemetry":
+            return prb.configure(site_path, args.mode == "on", telemetry=True)
+        site = load_site(site_path)
+        if args.prb_command == "stats":
+            session = grants.active(site)
+            bound = grants.binding(session, args.ue) if args.ue else None
+            end = time.monotonic_ns()
+            meta, rows = grants.read(session, rnti=bound["rnti"] if bound else None,
+                                     start_ns=end - args.window_ms * 1000000, end_ns=end)
+            result = dict(meta, binding=bound, window_ms=args.window_ms, end_ns=end, **grants.summary(rows))
+            if args.raw:
+                result["rows"] = rows
+            print(json.dumps(result))
+            return
+        rnti = grants.binding(grants.active(site), args.ue)["rnti"] if args.ue else args.rnti
+        return prb.set_limit(site, rnti, args.cap)
     if action == "channel":
         with lock(site_path.with_suffix(".lock")):
             data = json.loads(site_path.read_text())

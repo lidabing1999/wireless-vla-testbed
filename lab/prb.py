@@ -47,10 +47,13 @@ def arguments():
     return ["-c", str(CONF), "-p", str(SM_DIR) + "/"]
 
 
-def configure(site_path, enabled):
+def configure(site_path, enabled, telemetry=False):
     with lock(site_path.with_suffix(".lock")):
         site = json.loads(site_path.read_text())
-        site["prb_control"] = enabled
+        if telemetry or not enabled:
+            site["grant_telemetry"] = enabled
+        if not telemetry or enabled:
+            site["prb_control"] = enabled
         validate_site(site)
         write_file(site_path, json.dumps(site, indent=2) + "\n")
 

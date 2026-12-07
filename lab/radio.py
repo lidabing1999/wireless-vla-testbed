@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from common import RADIO_PRESETS, RUNTIME, UE_DEVICE, command, lock, output, render, terminals, write_file
+import grants
 import prb
 from network import sudo_required, verify_ran
 from rt_channel import replay_config
@@ -32,11 +33,11 @@ def check_until(condition, seconds, message, children=()):
     raise ValueError(message)
 
 
-def start(args, logs, build, log_name):
+def start(args, logs, build, log_name, extra_env=None):
     with (logs / log_name).open("wb") as handle:
         return subprocess.Popen([str(arg) for arg in args], cwd=logs, stdin=subprocess.DEVNULL,
                                 stdout=handle, stderr=subprocess.STDOUT, start_new_session=True,
-                                env=os.environ | {"LD_LIBRARY_PATH": str(build)})
+                                env=os.environ | {"LD_LIBRARY_PATH": str(build)} | (extra_env or {}))
 
 
 def stop(child):
@@ -90,6 +91,8 @@ def run(site, component, profile):
                 if already_running(modem):
                     raise ValueError(f"{modem} already runs on this host")
         children = []
+        associations = []
+        session = None
         channel_yaml, selection = replay_config(site["channel"], center_hz, logs)
         if gnb:
             gnb_binary = build / "nr-softmodem"
@@ -125,9 +128,14 @@ def run(site, component, profile):
                 sock.unlink()
             if sock.exists() or sock.is_symlink():
                 raise ValueError(f"VRTSIM socket path is occupied: {sock}")
+            trace_env = {}
+            if site["grant_telemetry"]:
+                session = grants.directory(site) / logs.name
+                session.mkdir(parents=True)
+                trace_env["WVLA_GRANT_TRACE"] = str(session / "grants.bin")
             child = start([gnb_binary, "-O", conf, *sampling, "--device.name", "vrtsim",
                            "--vrtsim.role", "server", "--vrtsim.timescale", "1.0", "--vrtsim.num_ues", str(len(ues)),
-                           "--vrtsim.connection_descriptor", sock], logs, build, "gnb.log")
+                           "--vrtsim.connection_descriptor", sock], logs, build, "gnb.log", trace_env)
             children.append(child)
             stack.callback(sock.unlink, missing_ok=True)
             stack.callback(stop, child)
@@ -137,6 +145,9 @@ def run(site, component, profile):
             gnb_log = logs / "gnb.log"
             check_until(lambda: b"Received NGSetupResponse from AMF" in gnb_log.read_bytes(),
                         75, "gNB did not complete NG setup with the AMF; check gnb.log", children)
+            if session:
+                pointer = grants.publish(session, child.pid)
+                stack.callback(pointer.unlink, missing_ok=True)
             write_file(core_ready, str(sock.stat().st_ino))
             stack.callback(core_ready.unlink, missing_ok=True)
             print("gNB VRTSIM and AMF association are ready.", flush=True)
@@ -172,9 +183,17 @@ def run(site, component, profile):
                 command("ip", "-n", ns, "link", "set", UE_DEVICE, "mtu", "1300")
                 for key in ("POLICY", "DN"):
                     command("ip", "-n", ns, "route", "replace", f"{site['addresses'][key]}/32", "dev", UE_DEVICE)
+                if site["grant_telemetry"]:
+                    session = session or grants.active(site)
+                    binding = grants.Association(session, terminal["slot"] + 1, ns, ue_logs / "ue.log")
+                    stack.callback(binding.log.close)
+                    binding.poll()
+                    associations.append(binding)
                 print(f"UE IPv4 session ready in {ns} on {UE_DEVICE}.", flush=True)
 
         while all(child.poll() is None for child in children):
+            for binding in associations:
+                binding.poll()
             time.sleep(0.5)
         raise ValueError(f"a modem exited; see {logs}")
 

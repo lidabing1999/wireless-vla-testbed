@@ -27,6 +27,19 @@ if source.name == "ran_func_rc.c":
     return ans;
   }
 """ + anchor)
+elif source.name == "gNB_scheduler_ulsch.c":
+    text = '#include "grants.h"\n' + text
+    anchor = "  cur_harq->sched_pusch = *sched_pusch;"
+    replace(anchor, anchor + """
+  if (wvla_grants_enabled)
+    wvla_record_grant((wvla_ul_grant){
+        .rnti=UE->rnti, .frame=frame, .slot=slot,
+        .pusch_frame=sched_pusch->frame, .pusch_slot=sched_pusch->slot,
+        .start_rb=sched_pusch->rbStart, .prbs=sched_pusch->rbSize,
+        .symbols=sched_pusch->tda_info.nrOfSymbols, .mcs=sched_pusch->mcs,
+        .tbs_bytes=sched_pusch->tb_size, .harq_pid=harq_id, .harq_round=cur_harq->round,
+        .bsr_bytes=sched_ctrl->estimated_ul_buffer, .scheduled_bytes=sched_ctrl->sched_ul_bytes});
+""")
 else:
     text = '#include "dapp.h"\n' + text
     anchor = "    if (!get_rb_alloc(min_rb, rb_req, cand->bwp_start"
