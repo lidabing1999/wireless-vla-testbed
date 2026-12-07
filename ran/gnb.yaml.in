@@ -128,12 +128,10 @@ channelmod:
     ds_tdl: 0
 vrtsim:
   role: server
-  cirdb_file: /cirdb/cir_db.bin
-  cirdb_yaml: /cirdb/cir_db.yaml
   ue_config:
 @UE_CONFIG@
   timescale: 1.0
   num_ues: @UE_COUNT@
   chanmod: 0
-  cirdb: 0
+@VRTSIM_CHANNEL@
   connection_descriptor: /tmp/oai-vla-vrtsim

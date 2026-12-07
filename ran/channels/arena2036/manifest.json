@@ -1,0 +1,67 @@
+{
+  "source_commit": "b7f53fd3d66a7b3a102b7c3dc6c89ca15c9c6a29",
+  "scene_sha256": "5565d29b75c8bb1d3d417ae1a762765752c621c995ae0a1297e7615f77dcbdaa",
+  "solver": "Sionna RT 1.2.1",
+  "max_depth": 3,
+  "seed": 41,
+  "samples_per_src": 200000,
+  "carrier_hz": 3351360000,
+  "sample_rate_hz": 23040000,
+  "subcarrier_spacing_hz": 30000,
+  "prbs": 51,
+  "taps": 8,
+  "ue_xyz_m": [
+    -2.0,
+    -18.2345,
+    1.1
+  ],
+  "gnb_xyz_m": [
+    7.9555,
+    -18.2345,
+    2.5025
+  ],
+  "panel_size_m": [
+    0.06,
+    0.9,
+    2.0
+  ],
+  "panel_x_m": -0.5,
+  "panel_center_y_range_m": [
+    -19.2345,
+    -17.2345
+  ],
+  "panel_step_m": 0.025,
+  "digital_scale": 397.30797983895286,
+  "profiles": {
+    "factory-clear": {
+      "snapshots": 1,
+      "sha256": "5d7e43559b0d6b173ae8d75c5fa83909e79872ce806b69c2d0e50916bfaf1857",
+      "propagation_gain_db": [
+        -60.628068266687045,
+        -60.628068266687045
+      ],
+      "worst_fit_nmse_db": -21.051698187598728,
+      "rms_delay_spread_ns": 62.34671574948535,
+      "los_snapshots": 1,
+      "paths_per_snapshot": [
+        49,
+        49
+      ]
+    },
+    "factory-crossing": {
+      "snapshots": 160,
+      "sha256": "a0bef97cbcad89020e307ed9720a20f0b42a16286f7f8815be0fe2576a71f598",
+      "propagation_gain_db": [
+        -69.78166464509152,
+        -60.580822156795605
+      ],
+      "worst_fit_nmse_db": -10.904398977413365,
+      "rms_delay_spread_ns": 65.2495810263487,
+      "los_snapshots": 86,
+      "paths_per_snapshot": [
+        44,
+        51
+      ]
+    }
+  }
+}

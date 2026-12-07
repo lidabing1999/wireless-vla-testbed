@@ -133,6 +133,37 @@ sudo ./bin/lab radio ue
 
 看到 `UE IPv4 session ready in vla-ue on oaitun_ue1.` 表示 UE 已拿到 PDU 会话地址。保持这个终端开着。
 
+### 可选的工厂射线追踪信道
+
+在主机 B 的仓库内选择信道。未配置的站点默认使用 `off`。两个工厂预设随仓库分发，支持 `siso20`，gNB 和 UE 在收发波形上使用同一组互易的单天线信道抽头。运行时无需安装 Sionna、下载数据或使用 GPU。
+
+| 选择命令 | 无线环境 |
+| --- | --- |
+| `./bin/lab channel factory-clear` | ARENA2036 工厂内的固定基站和固定 UE，具有直达径及多径反射。 |
+| `./bin/lab channel factory-crossing --snapshot-ms 50` | 相同工位间有一块金属挡板横向往返。160 个快照循环，每个 50 ms，周期 8 s。改为 25 ms 后周期为 4 s。 |
+| `./bin/lab channel off` | 恢复原有的透明 VRTSIM 链路。 |
+
+两种工厂预设均接受 `--loss-db`，例如 `./bin/lab channel factory-clear --loss-db 6` 会对每个复数抽头的幅度乘以 0.501。该值是相对于预设的额外功率衰减。每次选择预设时，省略的参数取默认值。命令写入本机站点配置，下次启动 gNB 和 UE 时生效。使用上面的两个前台终端时，先停 UE，再停 gNB，选择预设后依次重启。用项目服务管理无线时，可以在 B 运行：
+
+```bash
+./bin/lab down ran
+./bin/lab channel factory-crossing --snapshot-ms 50
+./bin/lab up ran
+./bin/lab sim probe --ue 1
+```
+
+`./bin/lab plan` 显示下次启动使用的参数。无线启动目录 `.state/ran/logs/<本次启动>/channel.json` 记录实际生成的轨迹哈希、附加衰减、快照数与时间间隔。两端的 `gnb.log`、`ue.log` 应各有 `CIRDB: Selected entry` 和 `channel taps via CIR DB`。多个 UE 使用此站点预设时会共享同一工位轨迹。
+
+预设用 Sionna RT 1.2.1 在公开厂房三维模型中离线求解。基站与 UE 固定，挡板尺寸和轨迹属于本测试床的设置。3.35136 GHz 的路径响应按实际 51 PRB 拟合到 23.04 MS/s、8 个复数抽头，所有快照共用一次数字幅度标定。模型参数和拟合误差见[清单](../ran/channels/arena2036/manifest.json)。需重算几何时，将原作者 `scene/` 下的 XML 和 `meshes/` 保持在一起，在独立的 `sionna-rt==1.2.1` 环境运行 `python ran/channels/generate_arena.py /path/to/scene/arena2036_complex.xml /path/to/output`。原厂房三维模型作者为 Darius Siebert。[固定版本工厂场景](https://github.com/dichasus/dichasus.github.io/tree/b7f53fd3d66a7b3a102b7c3dc6c89ca15c9c6a29/tools/radio-viewer/scene)
+
+### 可选的 3GPP 室内工厂统计信道
+
+在 B 的无线停止时运行 `./bin/lab channel inf-sh`，再按上面的方法启动。此预设支持 `siso20`，默认每快照 50 ms，可用 `--snapshot-ms` 和 `--loss-db` 调整。上下行共用已生成的单天线互易信道，运行时只读取仓库附带的系数。
+
+预设采用 Sionna PHY 2.2.0 的 3GPP TR 38.901 v19.2.0 InF-SH（稀疏设备、高于设备的基站），含路径损耗、阴影衰落和 Model B 遮挡。固定视距背景、静止的收发机与种子 41，逐位置更新同一块矩形遮挡屏。尺寸、轨迹、数字增益与 `factory-crossing` 一致，这让两组可以按同一挡板运动进行比较。预设只代表一次统计实现。
+
+物理模型和参数记录在 [InF 清单](../ran/channels/tr38901/manifest.json) 及每次的 `channel.json`。OAI 日志中的 `model=5` 是本版本 CIRDB 挑选外部系数文件的槽位。需要重新生成时，在独立的 `sionna-no-rt==2.2.0` 环境运行 `python ran/channels/generate_inf.py /path/to/output --seed 41`。[Sionna InF 模型](https://nvlabs.github.io/sionna/phy/api/channel/wireless/sionna.phy.channel.tr38901.InF.html)
+
 ## 6. 在 B 跑单臂放碗并检查结果
 
 再开一个 SSH 终端登录 B，先检查真实 UE 路径：

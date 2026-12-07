@@ -108,7 +108,8 @@ def run(site, args):
          "replan_steps": args.replan_steps, "transport": "direct" if args.host else "ue",
          "ue": args.ue if before else None, "clock": args.clock, "renderer": site["mujoco_gl"],
          "tun": before, "max_control_steps": args.max_control_steps,
-         "radio_preset": None if args.host else site["radio_preset"]},
+         "radio_preset": None if args.host else site["radio_preset"],
+         "configured_channel": None if args.host else site["channel"]},
         indent=2) + "\n")
     env["LIBERO_INIT_INDEX"] = str(args.init_state)
     env["VLA_ARM_ID"] = str(args.ue)

@@ -1,0 +1,58 @@
+{
+  "carrier_hz": 3351360000,
+  "sample_rate_hz": 23040000,
+  "subcarrier_spacing_hz": 30000,
+  "prbs": 51,
+  "taps": 8,
+  "digital_scale": 397.30797983895286,
+  "ue_xyz_m": [
+    -2.0,
+    -18.2345,
+    1.1
+  ],
+  "gnb_xyz_m": [
+    7.9555,
+    -18.2345,
+    2.5025
+  ],
+  "panel_size_m": [
+    0.06,
+    0.9,
+    2.0
+  ],
+  "panel_x_m": -0.5,
+  "panel_center_y_range_m": [
+    -19.2345,
+    -17.2345
+  ],
+  "panel_step_m": 0.025,
+  "solver": "Sionna PHY 2.2.0 InF-SH / blockage model B",
+  "spec": "3GPP TR 38.901 v19.2.0",
+  "seed": 41,
+  "hall_dimensions_m": [
+    300,
+    150,
+    10
+  ],
+  "clutter_density": 0.2,
+  "clutter_size_m": 10,
+  "clutter_height_m": 2,
+  "background_los": true,
+  "pathloss": true,
+  "shadow_fading": true,
+  "torch_version": "2.15.0",
+  "numpy_version": "2.5.5",
+  "profiles": {
+    "inf-sh": {
+      "snapshots": 160,
+      "sha256": "f745f4c01b311e72c6b0e52b6c8deddc79a6456051b93c28fa4e9ccf8dc201dd",
+      "rms_delay_spread_ns": 117.58130836066736,
+      "worst_fit_nmse_db": -8.709505656357376,
+      "propagation_gain_db": [
+        -69.29233111267088,
+        -65.75191926846227
+      ],
+      "max_digital_tap_l1": 0.4555984437465668
+    }
+  }
+}

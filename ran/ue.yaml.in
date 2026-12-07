@@ -23,5 +23,5 @@ vrtsim:
   role: client
   ue_id: @SLOT@
   chanmod: 0
-  cirdb: 0
+@VRTSIM_CHANNEL@
   connection_descriptor: /tmp/oai-vla-vrtsim

@@ -11,6 +11,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from rt_channel import validate_channel
+
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".state"
 SITE_DEFAULT = ROOT / "local/site.json"
@@ -41,7 +43,7 @@ def validate_site(site):
     if topology == "dual":
         required.update(("ran_ip", "edge_ip"))
     missing = required - site.keys()
-    unknown = site.keys() - DEFAULTS.keys() - IPIP_DEFAULTS.keys() - required - {"additional_ues"}
+    unknown = site.keys() - DEFAULTS.keys() - IPIP_DEFAULTS.keys() - required - {"additional_ues", "channel"}
     if missing or unknown:
         raise ValueError(f"site fields missing {sorted(missing)} or unknown {sorted(unknown)}")
     ipip = topology == "dual" and bool(site.keys() & IPIP_DEFAULTS.keys())
@@ -50,6 +52,7 @@ def validate_site(site):
     site = DEFAULTS | site | {"topology": topology}
     if site["radio_preset"] not in RADIO_PRESETS:
         raise ValueError(f"choose radio_preset from {list(RADIO_PRESETS)}")
+    site["channel"] = validate_channel(site.get("channel", {"preset": "off"}), site["radio_preset"])
     underlay = [ipaddress.IPv4Address(site[k]) for k in ("ran_ip", "edge_ip")] if topology == "dual" else []
     bridge = ipaddress.IPv4Network(site["bridge_subnet"])
     ue_pool = ipaddress.IPv4Network("10.0.0.0/16")
@@ -106,7 +109,7 @@ def validate_site(site):
             site["ran_bind"] = site["ran_tunnel"]
     else:
         for key in ("ran_ip", "edge_ip", "tunnel", "tunnel_subnet"):
-            site.pop(key)
+            site.pop(key, None)
         site["ran_bind"] = site["bridge_gateway"]
     site["addresses"] = {key: str(bridge.network_address + offset)
                          for key, offset in OFFSETS.items()}

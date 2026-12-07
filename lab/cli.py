@@ -15,6 +15,7 @@ import host
 import install
 import network
 import radio
+import rt_channel
 import simulation
 from common import (DEFAULTS, IPIP_DEFAULTS, MAX_UES, RADIO_PRESETS, ROOT, SITE_DEFAULT,
                     command, extend_ues, load_site, lock, terminals, validate_site, write_file)
@@ -53,6 +54,10 @@ def arguments():
     expand = actions.add_parser("ues", help="extend the UE roster in an existing private site file")
     expand.add_argument("count", type=bounded(1, MAX_UES))
     expand.add_argument("--radio-preset", choices=RADIO_PRESETS)
+    channel = actions.add_parser("channel", help="select a VRTSIM channel for the next radio start")
+    channel.add_argument("preset", choices=rt_channel.PRESETS)
+    channel.add_argument("--loss-db", type=float, help="extra attenuation applied to all channel taps in dB")
+    channel.add_argument("--snapshot-ms", type=int, help="milliseconds per moving-blocker position (default: 50)")
     actions.add_parser("subscribers", help="apply the site subscriptions to the running core database")
     actions.add_parser("plan", help="show addresses and names without credentials")
     deployment = actions.add_parser("deploy", help="install, build and start from a clean Ubuntu host")
@@ -196,6 +201,15 @@ def main():
         return
 
     site_path = args.site.expanduser().absolute()
+    if action == "channel":
+        with lock(site_path.with_suffix(".lock")):
+            data = json.loads(site_path.read_text())
+            settings = {key: getattr(args, key) for key in ("preset", "loss_db", "snapshot_ms")
+                        if getattr(args, key) is not None}
+            data["channel"] = validate_site(data | {"channel": settings})["channel"]
+            write_file(site_path, json.dumps(data, indent=2) + "\n")
+        print(f"Next gNB/UE start will use {json.dumps(data['channel'])}.")
+        return
     if action == "deploy" and not site_path.exists():
         install.require_linux()
         host.require_ubuntu()
@@ -207,6 +221,7 @@ def main():
             extend_ues(data, args.count)
             if args.radio_preset:
                 data["radio_preset"] = args.radio_preset
+            validate_site(data)
             write_file(site_path, json.dumps(data, indent=2) + "\n")
         print(f"Site configured for {args.count} UEs. Copy this private file to the other host.")
         return
@@ -220,7 +235,7 @@ def main():
         return
     if action == "plan":
         fields = DEFAULTS.keys() | IPIP_DEFAULTS.keys() | {
-            "ran_tunnel", "core_tunnel", "addresses", "ran_bind", "bridge_gateway"}
+            "ran_tunnel", "core_tunnel", "addresses", "ran_bind", "bridge_gateway", "channel"}
         plan = {key: value for key, value in site.items() if key in fields}
         plan["ue_namespaces"] = [ue["namespace"] for ue in terminals(site)]
         print(json.dumps(plan, indent=2))

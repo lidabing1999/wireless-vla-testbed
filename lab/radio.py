@@ -12,6 +12,7 @@ from tempfile import mkdtemp
 
 from common import RADIO_PRESETS, RUNTIME, UE_DEVICE, command, lock, output, render, terminals, write_file
 from network import sudo_required, verify_ran
+from rt_channel import replay_config
 
 # Kernel tunnel modules can create down fallback devices in every new netns.
 FALLBACK_TUNNELS = {"tunl0": "ipip", "sit0": "sit", "gre0": "gre", "gretap0": "gretap",
@@ -88,10 +89,13 @@ def run(site, component, profile):
                 if already_running(modem):
                     raise ValueError(f"{modem} already runs on this host")
         children = []
+        channel_yaml, selection = replay_config(site["channel"], center_hz, logs)
         if gnb:
             core_ready.unlink(missing_ok=True)
-            slot_config = f"  - antennas: {ports}x{ports}\n    model_id: 0\n    ds_ns: 1.0\n    speed_mps: 1.5"
+            slot_config = f"  - antennas: {ports}x{ports}\n" + "\n".join(
+                f"    {key}: {value}" for key, value in selection.items())
             config = render("ran/gnb.yaml.in", {"AMF_IP": site["addresses"]["AMF"],
+                                              "VRTSIM_CHANNEL": channel_yaml,
                                               "RAN_BIND_IP": site["ran_bind"], "UE_COUNT": str(len(ues)),
                                               "UE_CONFIG": "\n".join(slot_config for _ in ues),
                                               "PORTS": str(ports), "PRBS": str(prbs), "BWP": str(bwp),
@@ -112,7 +116,6 @@ def run(site, component, profile):
                 raise ValueError(f"VRTSIM socket path is occupied: {sock}")
             child = start([build / "nr-softmodem", "-O", conf, *sampling, "--device.name", "vrtsim",
                            "--vrtsim.role", "server", "--vrtsim.timescale", "1.0", "--vrtsim.num_ues", str(len(ues)),
-                           "--vrtsim.chanmod", "0", "--vrtsim.cirdb", "0",
                            "--vrtsim.connection_descriptor", sock], logs, build, "gnb.log")
             children.append(child)
             stack.callback(sock.unlink, missing_ok=True)
@@ -143,13 +146,13 @@ def run(site, component, profile):
                 ue_logs = logs if len(ues) == 1 else logs / f"ue-{terminal['slot'] + 1}"
                 ue_logs.mkdir(exist_ok=True)
                 conf = ue_logs / "ue.yaml"
-                write_file(conf, render("ran/ue.yaml.in", terminal | {"SLOT": str(terminal["slot"])}))
+                write_file(conf, render("ran/ue.yaml.in", terminal | {"SLOT": str(terminal["slot"]),
+                                                                      "VRTSIM_CHANNEL": channel_yaml}))
                 child = start(["ip", "netns", "exec", ns, build / "nr-uesoftmodem", "-O", conf,
                                *sampling, "-r", str(prbs), "--numerology", "1", "--band", "78", "-C", str(center_hz),
                                "--ssb", str(6 * prbs - 120),
                                "--device.name", "vrtsim", "--vrtsim.role", "client", "--vrtsim.ue_id", str(terminal["slot"]),
-                               "--vrtsim.connection_descriptor", sock, "--vrtsim.chanmod", "0",
-                               "--vrtsim.cirdb", "0", "--ue-nb-ant-rx", ports, "--ue-nb-ant-tx", ports],
+                               "--vrtsim.connection_descriptor", sock, "--ue-nb-ant-rx", ports, "--ue-nb-ant-tx", ports],
                               ue_logs, build, "ue.log")
                 children.append(child)
                 stack.callback(stop, child)
