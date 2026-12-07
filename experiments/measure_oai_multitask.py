@@ -5,6 +5,7 @@ import runpy
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from libero.libero import benchmark
@@ -16,6 +17,10 @@ trace_path = Path(sys.argv[1])
 entrypoint = sys.argv[2]
 sys.argv = sys.argv[2:]
 state_index = int(os.environ.get("LIBERO_INIT_INDEX", "0"))
+run_id = os.environ.get("VLA_RUN_ID") or uuid.uuid4().hex
+arm_id = os.environ.get("VLA_ARM_ID", "1")
+clients = []
+original_connect = WebsocketClientPolicy.__init__
 original_states = benchmark.Benchmark.get_task_init_states
 original_step = OffScreenRenderEnv.step
 step_number = 0
@@ -32,12 +37,34 @@ def select_state(self, task_id):
     return [original_states(self, task_id)[state_index]]
 
 
-def timed_infer(self, observation):
+def clock_probes(client):
+    for _ in range(4):
+        packet = client._packer.pack({"wvla_clock": 1})
+        sent = time.monotonic_ns()
+        client._ws.send(packet)
+        payload = client._ws.recv(timeout=4)
+        received = time.monotonic_ns()
+        reply = msgpack_numpy.unpackb(payload)
+        record("clock_probe", instance=reply["instance"], tx_ns=sent, rx_ns=received,
+               receive_ns=reply["receive_ns"], reply_ns=reply["reply_ns"])
+
+
+def traced_connect(self, *args, **kwargs):
+    original_connect(self, *args, **kwargs)
+    if self.get_server_metadata().get("wvla_trace_version") == 1:
+        clock_probes(self)
+        clients.append(self)
+
+
+def timed_infer(self, observation, observed_ns=None, buffer_steps=None, control_request=None):
     global request_number
     request_number += 1
     step_at_start = step_number
     start = time.monotonic_ns()
-    data = self._packer.pack(observation)
+    rid = f"{run_id}/{arm_id}/{request_number}"
+    capable = self.get_server_metadata().get("wvla_trace_version") == 1
+    message = {"wvla_request": {"id": rid, "buffer_steps": buffer_steps}, "observation": observation} if capable else observation
+    data = self._packer.pack(message)
     packed = time.monotonic_ns()
     tx_wall = time.time_ns()
     try:
@@ -48,13 +75,18 @@ def timed_infer(self, observation):
         if isinstance(reply, str):
             raise RuntimeError(f"Error in inference server:\n{reply}")
         response = msgpack_numpy.unpackb(reply)
+        edge = response.get("server_timing") or {}
+        if capable and edge.get("request_id") != rid:
+            raise ValueError("edge response request ID mismatch")
     except Exception:
-        record("infer_error", number=request_number, start_ns=start, end_ns=time.monotonic_ns())
+        record("infer_error", number=request_number, request_id=rid, control_request=control_request,
+               observed_ns=observed_ns, buffer_steps=buffer_steps, start_ns=start, tx_ns=packed, end_ns=time.monotonic_ns())
         raise
     end = time.monotonic_ns()
     record(
         "infer",
-        number=request_number,
+        number=request_number, request_id=rid, observed_ns=observed_ns, buffer_steps=buffer_steps,
+        control_request=control_request, tx_ns=packed, rx_ns=received, edge=edge,
         step=step_at_start,
         start_ns=start,
         end_ns=end,
@@ -94,8 +126,15 @@ def timed_step(self, action):
 
 
 benchmark.Benchmark.get_task_init_states = select_state
+WebsocketClientPolicy.__init__ = traced_connect
 WebsocketClientPolicy.infer = timed_infer
+WebsocketClientPolicy.infer_with_context = timed_infer
 OffScreenRenderEnv.step = timed_step
 with trace_path.open("w", buffering=1) as trace:
-    record("configuration", initial_state_index=state_index)
+    record("configuration", initial_state_index=state_index, run_id=run_id, arm_id=arm_id)
     runpy.run_path(entrypoint, run_name="__main__")
+    for client in clients:
+        try:
+            clock_probes(client)
+        except Exception as error:
+            record("clock_probe_error", error=type(error).__name__)

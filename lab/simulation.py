@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ from tempfile import mkdtemp
 
 from common import POLICY_PORT, ROOT, RUNTIME, UE_DEVICE, command, source_path, sudo, terminals, write_file
 from timing import summarize
+import requests_trace
 
 sys.path.insert(0, str(ROOT / "sim"))
 from action_chunks import lead_steps
@@ -108,8 +110,12 @@ def run(site, args):
     output_root.mkdir(parents=True, exist_ok=True)
     run_dir = Path(mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{args.preset}-", dir=output_root))
     print(f"Trial output: {run_dir}", flush=True)
+    run_id = uuid.uuid4().hex
+    group_name = Path(os.environ["VLA_ARM_GROUP"]).name if "VLA_ARM_GROUP" in os.environ else None
+    capture = requests_trace.begin_radio(site, args.ue) if before and site["grant_telemetry"] else None
     write_file(run_dir / "condition.json", json.dumps(
-        {"suite": suite, "task": task, "seed": args.seed, "init_state": args.init_state,
+        {"run_id": run_id, "arm_id": args.ue, "group": group_name, "grant_telemetry": capture is not None,
+         "suite": suite, "task": task, "seed": args.seed, "init_state": args.init_state,
          "replan_steps": args.replan_steps, "action_update": args.action_update, "prefetch_lead": lead,
          "transport": "direct" if args.host else "ue",
          "ue": args.ue if before else None, "clock": args.clock, "renderer": site["mujoco_gl"],
@@ -118,6 +124,7 @@ def run(site, args):
          "configured_channel": None if args.host else site["channel"]},
         indent=2) + "\n")
     env["LIBERO_INIT_INDEX"] = str(args.init_state)
+    env["VLA_RUN_ID"] = run_id
     env["VLA_ARM_ID"] = str(args.ue)
     if group := os.environ.get("VLA_ARM_GROUP"):
         env["VLA_ARM_GROUP"] = group
@@ -134,6 +141,10 @@ def run(site, args):
     try:
         command(*(child if args.host else namespace_command(site, child)))
     finally:
+        if capture:
+            requests_trace.save_radio(site, args.ue, run_dir, capture)
+        if (run_dir / "trace.jsonl").exists():
+            requests_trace.write_requests(run_dir)
         if before:
             after = tun_snapshot(site)
             write_file(run_dir / "user-plane.json", json.dumps({"before": before, "after": after}, indent=2))

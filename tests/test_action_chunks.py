@@ -17,7 +17,7 @@ class Clock:
     pending = None
     response = None
 
-    def submit(self, client, obs, timestamp):
+    def submit(self, client, obs, timestamp, buffer_steps):
         assert self.pending is None
         self.pending = object()
         self.request += 1

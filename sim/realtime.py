@@ -35,10 +35,13 @@ class RealtimeControl:
         self.target += self.skipped * self.period
         self.tick += 1
 
-    def submit(self, client, observation, observed_ns):
+    def submit(self, client, observation, observed_ns, buffer_steps=0):
         self.request += 1
         self.observed_ns = observed_ns
-        self.pending = self.pool.submit(client.infer, observation)
+        if hasattr(client, "infer_with_context"):
+            self.pending = self.pool.submit(client.infer_with_context, observation, observed_ns, buffer_steps, self.request)
+        else:
+            self.pending = self.pool.submit(client.infer, observation)
 
     def receive(self):
         if self.pending.done():

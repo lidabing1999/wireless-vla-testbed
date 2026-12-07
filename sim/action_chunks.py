@@ -25,7 +25,7 @@ class ActionChunks:
     def next(self, clock, client, observation):
         if clock.pending is None and len(self.plan) <= self.lead:
             self.committed = 0
-            clock.submit(client, observation(), clock.finished)
+            clock.submit(client, observation(), clock.finished, len(self.plan))
 
         skipped = replaced = 0
         if clock.pending is not None:

@@ -121,6 +121,8 @@ def arguments():
     sim = actions.add_parser("sim", help="check rendering, check UE path, or run an episode")
     sim_actions = sim.add_subparsers(dest="simulation", required=True)
     sim_actions.add_parser("check", help="render one local frame with no policy server")
+    summarize_trace = sim_actions.add_parser("requests", help="rebuild the per-request ledger from a saved episode")
+    summarize_trace.add_argument("run_dir", type=Path)
     probe = sim_actions.add_parser("probe", help="verify policy HTTP health over the UE TUN")
     probe.add_argument("--throughput", action="store_true", help="also run uplink and downlink iperf3")
     probe.add_argument("--ue", type=bounded(1, MAX_UES), default=1)
@@ -231,6 +233,13 @@ def main():
             install.prepare_sim()
         return
 
+    if action == "sim" and args.simulation == "requests":
+        run = args.run_dir.expanduser().resolve()
+        if not (run / "trace.jsonl").is_file():
+            raise ValueError("episode directory must contain trace.jsonl")
+        rows = simulation.requests_trace.write_requests(run)
+        print(f"Wrote {len(rows)} requests to {run / 'requests.jsonl'}")
+        return
     site_path = args.site.expanduser().absolute()
     if action == "dispatch":
         op = {"op": args.dispatch_op}
