@@ -163,6 +163,12 @@ gNB 和 UE 是 Linux 原生进程。仿真客户端使用 Python 虚拟环境，
 | [GPU 请求组批](docs/gpu-batching.md) | 边缘推理主机 | `./bin/lab batch 2 --wait-ms 40`，随后用 `./bin/lab up edge` 载入 |
 | [动作更新策略](docs/action-updates.md) | 单臂实时回合或多臂仿真 | `--action-update chunk` 整块执行，或 `--action-update prefetch --prefetch-lead 2` 提前两步发请求 |
 
+### 联合编排实验接口
+
+在 RAN 主机启用 `./bin/lab prb telemetry on` 并启动带 E2 的 gNB 后，`prb stats --ue 1` 可读取最近一秒的实际授权，`prb stream` 可在一次 xApp 连接上连续下发限额。边缘主机的 `dispatch status` 返回 GPU 当前活动批和就绪请求，`dispatch set 2 --wait-ms 40 --order least-buffer` 可在模型运行时调整选批规则。
+
+实时回合自动写入 `requests.jsonl`。其中可查同一次采样何时收齐、何时被选入哪一批、哪一控制步首次实际采用，以及该 UE 在 RPC 窗口的上行资源消耗。`./bin/lab sim score <回合或多臂目录>` 按 GPU 批和 MAC 授权去重，可传入自己的动作新鲜度预算和任务时限。[采集与评价口径](docs/request-traces.md)
+
 ## 版本与缓存
 
 | 路径 | 内容 |

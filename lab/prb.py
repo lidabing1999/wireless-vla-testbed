@@ -58,6 +58,13 @@ def configure(site_path, enabled, telemetry=False):
         write_file(site_path, json.dumps(site, indent=2) + "\n")
 
 
+def stream(site):
+    from common import RADIO_PRESETS
+    if not site["prb_control"]:
+        raise ValueError("enable PRB control and start the E2 gNB first")
+    command(XAPP, "--stream", RADIO_PRESETS[site["radio_preset"]][0], *arguments())
+
+
 def set_limit(site, rnti, cap):
     from common import RADIO_PRESETS
     if not site["prb_control"]:

@@ -67,6 +67,7 @@ def arguments():
     control = actions.add_parser("prb", help="control new uplink data grants through FlexRIC")
     sub = control.add_subparsers(dest="prb_command", required=True)
     sub.add_parser("prepare").add_argument("--jobs", type=bounded(1, 64), default=4)
+    sub.add_parser("stream", help="keep one connected xApp and receive RNTI CAP lines on stdin")
     sub.add_parser("enable")
     sub.add_parser("disable")
     sub.add_parser("telemetry", help="toggle grant collection on the next gNB start").add_argument("mode", choices=("on", "off"))
@@ -274,6 +275,8 @@ def main():
         if args.prb_command == "telemetry":
             return prb.configure(site_path, args.mode == "on", telemetry=True)
         site = load_site(site_path)
+        if args.prb_command == "stream":
+            return prb.stream(site)
         if args.prb_command == "stats":
             session = grants.active(site)
             bound = grants.binding(session, args.ue) if args.ue else None
